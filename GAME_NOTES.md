@@ -18,41 +18,13 @@ codesign -fs- $EXECUTABLE
 
 ## NIKKE
 
-**Fix the launch freeze and the landscape orientation problems**:
-
-Global ver.
-
-```bash
-EXECUTABLE=~/Library/Containers/io.playcover.PlayCover/Applications/com.proximabeta.nikke.app/Frameworks/UnityFramework.framework/UnityFramework
-FUNC_ADDR=$(otool -oV $EXECUTABLE | awk '/INTLUtilsIOS/{found=1} found && /swizzlingOriginalClass:swizzledClass:originalSEL:swizzledSEL:/{f=1} f && /imp/{print $2; exit}')
-printf '\xC0\x03\x5F\xD6' | dd of=$EXECUTABLE bs=1 seek=$(($FUNC_ADDR)) conv=notrunc
-FUNC_ADDR=$(otool -oV $EXECUTABLE | awk '/UnityDefaultViewController/{found=1} found && /supportedInterfaceOrientations/{f=1} f && /imp/{print $2; exit}')
-printf '\x00\x03\x80\xD2\xC0\x03\x5F\xD6' | dd of=$EXECUTABLE bs=1 seek=$(($FUNC_ADDR)) conv=notrunc
-codesign -fs- $EXECUTABLE
-```
-
-<br/>
-
-HK/MO/TW ver.
+**Fix the launch freeze and the landscape orientation problems**: download
+`nikke_playcover_patch.sh` from the
+[gist](https://gist.github.com/viatearz/fdf62d210eb722a2f055f550d9ff3cc1) into
+your Downloads folder, then run:
 
 ```bash
-EXECUTABLE=~/Library/Containers/io.playcover.PlayCover/Applications/com.gamamobi.nikke.app/Frameworks/UnityFramework.framework/UnityFramework
-FUNC_ADDR=$(otool -oV $EXECUTABLE | awk '/INTLUtilsIOS/{found=1} found && /swizzlingOriginalClass:swizzledClass:originalSEL:swizzledSEL:/{f=1} f && /imp/{print $2; exit}')
-printf '\xC0\x03\x5F\xD6' | dd of=$EXECUTABLE bs=1 seek=$(($FUNC_ADDR)) conv=notrunc
-FUNC_ADDR=$(otool -oV $EXECUTABLE | awk '/UnityDefaultViewController/{found=1} found && /supportedInterfaceOrientations/{f=1} f && /imp/{print $2; exit}')
-printf '\x00\x03\x80\xD2\xC0\x03\x5F\xD6' | dd of=$EXECUTABLE bs=1 seek=$(($FUNC_ADDR)) conv=notrunc
-codesign -fs- $EXECUTABLE
-```
-
-<br/>
-
-CN ver.
-
-```bash
-EXECUTABLE=~/Library/Containers/io.playcover.PlayCover/Applications/com.tencent.nikke.app/Frameworks/UnityFramework.framework/UnityFramework
-FUNC_ADDR=$(otool -oV $EXECUTABLE | awk '/UnityDefaultViewController/{found=1} found && /supportedInterfaceOrientations/{f=1} f && /imp/{print $2; exit}')
-printf '\x00\x03\x80\xD2\xC0\x03\x5F\xD6' | dd of=$EXECUTABLE bs=1 seek=$(($FUNC_ADDR)) conv=notrunc
-codesign -fs- $EXECUTABLE
+sh ~/Downloads/nikke_playcover_patch.sh
 ```
 
 ## Zenless Zone Zero
