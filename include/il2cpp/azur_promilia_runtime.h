@@ -25,6 +25,8 @@ class AzurPromiliaIl2CppRuntime : public il2cpp::core::Il2CppRuntimeBase {
  public:
   using Il2CppRuntimeBase::Il2CppRuntimeBase;
 
+  void* UnityEngine_InputSystem_GetDevice(const char* name_or_layout);
+  void UnityEngine_InputSystem_RemoveDevice(void* device);
   void* UnityEngine_Transform_Find(void* instance, const char* name);
   int UnityEngine_Transform_GetChildCount(void* instance);
   il2cpp::core::UnityEngine::Vector3 UnityEngine_Transform_GetLocalPosition(void* instance);
