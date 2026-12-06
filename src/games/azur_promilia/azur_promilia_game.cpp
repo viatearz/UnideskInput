@@ -5,6 +5,7 @@
 
 #include "games/azur_promilia/azur_promilia_page_main_city.h"
 #include "input/input_manager.h"
+#include "utils/aarch64.h"
 #include "utils/assemble_utils.h"
 #include "utils/log.h"
 #include "utils/memory_utils.h"
@@ -127,7 +128,18 @@ void AzurPromiliaGame::PatchGetAllFingersNoAlloc() {
       MemoryUtils::WriteMemory(bl2, instruction, sizeof(instruction));
     }
   } else {
-    LogError("azur_promilia: cannot find InputManager.IsEnableGamePad in FingerCenter.GetAllFingersNoAlloc()");
+    LogInfo("azur_promilia: cannot find InputManager.IsEnableGamePad in FingerCenter.GetAllFingersNoAlloc(), try alternative solution");
+
+    uint32_t* p = reinterpret_cast<uint32_t*>(func);
+    p++;
+    while (!aarch64::IsStpPreIndex(*p)) {
+      // MOV X0, #0; BL IsEnableGamePad
+      if (*p == 0xD2800000 && aarch64::IsBl(*(p + 1))) {
+        uint8_t instruction[] = {0x20, 0x00, 0x80, 0xD2};  // MOV X0, #1
+        MemoryUtils::WriteMemory(p + 1, instruction, sizeof(instruction));
+      }
+      p++;
+    }
   }
 }
 
@@ -151,7 +163,18 @@ void AzurPromiliaGame::PatchGetFingerCount() {
       MemoryUtils::WriteMemory(bl2, instruction, sizeof(instruction));
     }
   } else {
-    LogError("azur_promilia: cannot find InputManager.IsEnableGamePad in FingerCenter.GetFingerCount()");
+    LogInfo("azur_promilia: cannot find InputManager.IsEnableGamePad in FingerCenter.GetFingerCount(), try alternative solution");
+
+    uint32_t* p = reinterpret_cast<uint32_t*>(func);
+    p++;
+    while (!aarch64::IsStpPreIndex(*p)) {
+      // MOV X0, #0; BL IsEnableGamePad
+      if (*p == 0xD2800000 && aarch64::IsBl(*(p + 1))) {
+        uint8_t instruction[] = {0x20, 0x00, 0x80, 0xD2};  // MOV X0, #1
+        MemoryUtils::WriteMemory(p + 1, instruction, sizeof(instruction));
+      }
+      p++;
+    }
   }
 }
 
