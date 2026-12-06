@@ -35,6 +35,17 @@ bool AzurPromiliaGame::MatchesBundleId(const char* bundle_id) {
 }
 
 void AzurPromiliaGame::InitializeInput() {
+  bool has_keyboard = true;
+  while (has_keyboard) {
+    void* keyboard = il2cpp_->UnityEngine_InputSystem_GetDevice("Keyboard");
+    if (keyboard != nullptr) {
+      il2cpp_->UnityEngine_InputSystem_RemoveDevice(keyboard);
+      LogInfo("azur_promilia: existing keyboard instance removed");
+    } else {
+      has_keyboard = false;
+    }
+  }
+
   InputConfiguration configuration;
   configuration.enable_input_system_input = true;
   configuration.enable_legacy_input = true;
