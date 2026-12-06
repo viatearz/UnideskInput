@@ -195,6 +195,7 @@ constexpr PagePlatformOverride kPagePlatformOverrides[] = {
     {"pagePetSkin", PagePlatformMode::OverrideDuringCreation},
     {"pageGachaShow", PagePlatformMode::OverrideDuringCreation},
     {"pageEntrustDungeonSettlement", PagePlatformMode::OverrideDuringCreation},
+    {"pageAbbysDungeonSettlement", PagePlatformMode::OverrideDuringCreation},
     {"pageActivityNDaySign", PagePlatformMode::OverrideDuringCreation},
     {"pageHero", PagePlatformMode::OverrideForLifetime},
     {"pagePet", PagePlatformMode::OverrideForLifetime},
