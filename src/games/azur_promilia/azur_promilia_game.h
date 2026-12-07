@@ -22,6 +22,8 @@ class AzurPromiliaGame : public Game {
   static void OnPageReqOpen(int id, void* varlist);
   static void OnPageOpened(int id, void* varlist);
   static void OnPageClosed(int id, void* varlist);
+  void RefreshAOTBehaviorOnPlatform();
+  void WaitAssembliesAndSetup();
   void SetupDynamicAtlasPadding();
   void SetupCameraMovement();
   void SetupMouseDragAndScroll();

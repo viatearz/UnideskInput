@@ -12,6 +12,7 @@
 #include "utils/task_utils.h"
 
 using il2cpp::azur_promilia::EAppPlatform;
+using il2cpp::azur_promilia::EPlatform;
 using il2cpp::azur_promilia::EUIStatus;
 
 namespace unideskinput {
@@ -54,13 +55,37 @@ void AzurPromiliaGame::InitializeInput() {
 }
 
 void AzurPromiliaGame::InitializePCMode() {
-  // Enable the PC mode.
-  il2cpp_->AppConfigManager_SetUIPlatformOverride(EAppPlatform::Standalone);
+  il2cpp_->RuntimeConfigurationManager_SetClientUiPlatformPc();
+  RefreshAOTBehaviorOnPlatform();
+  WaitAssembliesAndSetup();
+}
 
+void AzurPromiliaGame::RefreshAOTBehaviorOnPlatform() {
   auto condition = [this]() {
-    // Wait for the assemblies to load.
+    return il2cpp_->UnityEngine_GameObject_Find_UIRoot() != nullptr;
+  };
+
+  auto callback = [this]() {
+    void* ui_root = il2cpp_->UnityEngine_GameObject_Find_UIRoot();
+    void* type = il2cpp_->AOTBehaviorOnPlatform_GetType();
+    void* bev = il2cpp_->UnityEngine_GameObject_GetComponent(ui_root, type);
+    if (bev != nullptr) {
+      il2cpp_->AOTBehaviorOnPlatform_SetPlatform(EPlatform::Standalone);
+      il2cpp_->AOTBehaviorOnPlatform_Execute(bev);
+      LogInfo("azur_promilia: AOTBehaviorOnPlatform refreshed");
+    } else {
+      LogError("azur_promilia: cannot get AOTBehaviorOnPlatform from UI Root");
+    }
+  };
+
+  TaskUtils::WaitUntil(1.0f, condition, callback);
+}
+
+void AzurPromiliaGame::WaitAssembliesAndSetup() {
+  auto condition = [this]() {
     return il2cpp_->InputManager_GetType() != nullptr;
   };
+
   auto callback = [this]() {
     SetupDynamicAtlasPadding();
     SetupCameraMovement();
@@ -69,6 +94,7 @@ void AzurPromiliaGame::InitializePCMode() {
     RegisterUIEvents();
     LogInfo("azur_promilia: pc mode setup complete");
   };
+
   TaskUtils::WaitUntil(0.1f, condition, callback);
 }
 
