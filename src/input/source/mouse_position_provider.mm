@@ -144,7 +144,7 @@ void MousePositionProvider::Initialize() {
 }
 
 void MousePositionProvider::Update() {
-  if (Cursor::GetLockState() != CursorLockMode::None) {
+  if (Cursor::GetLockState() == CursorLockMode::Locked) {
     return;
   }
 

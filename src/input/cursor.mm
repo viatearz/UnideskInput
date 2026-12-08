@@ -91,7 +91,7 @@ UIViewController* GetUnityViewController() {
 
 void ApplyCursorLockState(CursorLockMode lock_state) {
   if (PlatformUtils::IsMac()) {
-    AssociateMouseAndMouseCursorPosition(lock_state == CursorLockMode::None);
+    AssociateMouseAndMouseCursorPosition(lock_state != CursorLockMode::Locked);
     if (lock_state == CursorLockMode::Locked) {
       WarpCursorIfOutsideWindow();
     }
