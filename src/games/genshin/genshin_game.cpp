@@ -19,56 +19,123 @@ namespace unideskinput {
 
 namespace {
 
-// LayoutManager runtime mobile platform bitmask check (bits 8, 11, 35):
+// Controls the initial value of LayoutVersion
+bool MatchesLayoutManagerLayoutVersionFunc(void* addr) {
+  uint32_t* p = reinterpret_cast<uint32_t*>(addr);
+  int matches = 0;
+  for (int i = 0; i < 10; i++, p++) {
+    uint32_t inst = *p;
+    // CMP W0, #0xB
+    if (inst == 0x71002C1F) {
+      matches++;
+    }
+    // CMP W0, #0x19
+    else if (inst == 0x7100641F) {
+      matches++;
+    }
+    // CMP W0, #0x22
+    else if (inst == 0x7100881F) {
+      matches++;
+    }
+    // CMP W0, #0x23
+    else if (inst == 0x71008C1F) {
+      matches++;
+    }
+  }
+  return matches == 4;
+}
+
+// Controls the initial value of InputDeviceType
+bool MatchesInputManagerDeviceTypeFunc(void* addr) {
+  uint32_t* p = reinterpret_cast<uint32_t*>(addr);
+  int matches = 0;
+  for (int i = 0; i < 10; i++, p++) {
+    uint32_t inst = *p;
+    // CMP W0, #0xB
+    if (inst == 0x71002C1F) {
+      matches++;
+    }
+    // CMP W0, #0x22
+    else if (inst == 0x7100881F) {
+      matches++;
+    }
+    // MOV X9, #0x602000000 (two instructions)
+    else if (inst == 0xD2A04009) {
+      matches++;
+    }
+    else if (inst == 0xF2C000C9) {
+      matches++;
+    }
+  }
+  return matches == 4;
+}
+
+// Controls whether the gamepad UI layout uses the PC or mobile style:
 //   MOV W8, W0; MOV W9, #1; LSL X8, X9, X8; MOV X9, #0x900; MOVK X9, #0x8, LSL #32
-bool MatchesLayoutManagerMobileMaskFunc(void* addr) {
+bool MatchesLayoutManagerMobileJoypadFunc(void* addr) {
   const uint32_t* p = reinterpret_cast<const uint32_t*>(addr);
   return p[0] == 0x2A0003E8 && p[1] == 0x52800029 && p[2] == 0x9AC82128 &&
          p[3] == 0xD2812009 && p[4] == 0xF2C00109;
 }
 
-// InputManager init PC/Android hot-switch feature gate:
+// Controls whether hot-switching is supported:
 //   CMP W0, #2; B.NE +0x14; MOV W0, #1; LDP X29, X30, [SP, #0x10]; LDP X20, X19, [SP], #0x20; RET; BL ...; CMP W0, #0xB
-bool MatchesInputManagerAutoSwitchGateFunc(void* addr) {
+bool MatchesInputManagerHotSwitchGateFunc(void* addr) {
   const uint32_t* p = reinterpret_cast<const uint32_t*>(addr);
   return p[0] == 0x7100081F && p[1] == 0x540000A1 && p[2] == 0x52800020 &&
          p[3] == 0xA9417BFD && p[5] == 0xD65F03C0 && p[7] == 0x71002C1F;
 }
 
-// Paimon menu / settings layout PC check:
+// Controls whether the UI layout needs to refresh when the input device changes:
 //   CMP W0, #7; B.EQ +0xC; CMP W0, #2; B.NE +0x2C; LDR X8, [X19]; ...; LDR X8, [X8, X9]; CBZ X8, ...
-bool MatchesPaimonMenuPCCheckFunc(void* addr) {
+bool MatchesMultiPlatformUICheckFunc(void* addr) {
   const uint32_t* p = reinterpret_cast<const uint32_t*>(addr);
   return p[0] == 0x71001C1F && p[1] == 0x54000060 && p[2] == 0x7100081F &&
          p[3] == 0x54000161 && p[4] == 0xF9400268 && p[6] == 0xF8696908 &&
          p[7] == 0xB4000248;
 }
 
+bool IsMiscsPCPlatformCaller(void* addr) {
+  static void* layout_version_caller = nullptr;
+  if (layout_version_caller == nullptr && MatchesLayoutManagerLayoutVersionFunc(addr)) {
+    layout_version_caller = addr;
+    LogInfo("genshin: matched LayoutManager layout version initializer");
+  }
+  return addr == layout_version_caller;
+}
+
 bool IsRuntimePCPlatformCaller(void* addr) {
-  static void* layout_mobile_mask_caller = nullptr;
-  static void* input_autoswitch_gate_caller = nullptr;
-  static void* paimon_menu_pc_caller = nullptr;
+  static void* input_device_type_caller = nullptr;
+  static void* layout_mobile_joypad_caller = nullptr;
+  static void* input_hotswitch_gate_caller = nullptr;
+  static void* multi_platform_ui_caller = nullptr;
 
   if (addr != nullptr &&
-      (addr == layout_mobile_mask_caller ||
-       addr == input_autoswitch_gate_caller ||
-       addr == paimon_menu_pc_caller)) {
+      (addr == input_device_type_caller ||
+       addr == layout_mobile_joypad_caller ||
+       addr == input_hotswitch_gate_caller ||
+       addr == multi_platform_ui_caller)) {
     return true;
   }
 
-  if (layout_mobile_mask_caller == nullptr && MatchesLayoutManagerMobileMaskFunc(addr)) {
-    layout_mobile_mask_caller = addr;
-    LogInfo("genshin: matched LayoutManager runtime mobile check");
+  if (input_device_type_caller == nullptr && MatchesInputManagerDeviceTypeFunc(addr)) {
+    input_device_type_caller = addr;
+    LogInfo("genshin: matched InputManager device type initializer");
     return true;
   }
-  if (input_autoswitch_gate_caller == nullptr && MatchesInputManagerAutoSwitchGateFunc(addr)) {
-    input_autoswitch_gate_caller = addr;
-    LogInfo("genshin: matched InputManager auto-switch gate");
+  if (layout_mobile_joypad_caller == nullptr && MatchesLayoutManagerMobileJoypadFunc(addr)) {
+    layout_mobile_joypad_caller = addr;
+    LogInfo("genshin: matched LayoutManager mobile joypad check");
     return true;
   }
-  if (paimon_menu_pc_caller == nullptr && MatchesPaimonMenuPCCheckFunc(addr)) {
-    paimon_menu_pc_caller = addr;
-    LogInfo("genshin: matched Paimon menu PC check");
+  if (input_hotswitch_gate_caller == nullptr && MatchesInputManagerHotSwitchGateFunc(addr)) {
+    input_hotswitch_gate_caller = addr;
+    LogInfo("genshin: matched InputManager hot-switch gate");
+    return true;
+  }
+  if (multi_platform_ui_caller == nullptr && MatchesMultiPlatformUICheckFunc(addr)) {
+    multi_platform_ui_caller = addr;
+    LogInfo("genshin: matched MonoMultiPlatformUI PC check");
     return true;
   }
 
@@ -139,7 +206,7 @@ void GenshinGame::HookApplicationPlatform() {
 
 int GenshinGame::Miscs_GetApplicationPlatform() {
   void* addr = __builtin_return_address(0);
-  if (instance_ != nullptr && instance_->IsLayoutManagerInitFunc(addr)) {
+  if (IsMiscsPCPlatformCaller(addr)) {
     return static_cast<int>(RuntimePlatform::WindowsPlayer);
   } else {
     return static_cast<int>(RuntimePlatform::IPhonePlayer);
@@ -148,8 +215,7 @@ int GenshinGame::Miscs_GetApplicationPlatform() {
 
 int GenshinGame::Application_GetPlatform() {
   void* addr = __builtin_return_address(0);
-  if ((instance_ != nullptr && instance_->IsInputManagerInitFunc(addr)) ||
-      IsRuntimePCPlatformCaller(addr)) {
+  if (IsRuntimePCPlatformCaller(addr)) {
     return static_cast<int>(RuntimePlatform::WindowsPlayer);
   } else {
     return static_cast<int>(RuntimePlatform::IPhonePlayer);
@@ -198,79 +264,6 @@ std::vector<TouchCallerInfo> GenshinGame::GetTouchCallers() {
     LogError("genshin: cannot find EasyTouch.Update()");
   }
   return callers;
-}
-
-namespace {
-
-bool MatchesLayoutManagerInitFunc(void* addr) {
-  uint32_t* p = reinterpret_cast<uint32_t*>(addr);
-  int matches = 0;
-  for (int i = 0; i < 10; i++, p++) {
-    uint32_t inst = *p;
-    // CMP W0, #0xB
-    if (inst == 0x71002C1F) {
-      matches++;
-    }
-    // CMP W0, #0x19
-    else if (inst == 0x7100641F) {
-      matches++;
-    }
-    // CMP W0, #0x22
-    else if (inst == 0x7100881F) {
-      matches++;
-    }
-    // CMP W0, #0x23
-    else if (inst == 0x71008C1F) {
-      matches++;
-    }
-  }
-  return matches == 4;
-}
-
-bool MatchesInputManagerInitFunc(void* addr) {
-  uint32_t* p = reinterpret_cast<uint32_t*>(addr);
-  int matches = 0;
-  for (int i = 0; i < 10; i++, p++) {
-    uint32_t inst = *p;
-    //  CMP W0, #0xB
-    if (inst == 0x71002C1F) {
-      matches++;
-    }
-    // CMP W0, #0x22
-    else if (inst == 0x7100881F) {
-      matches++;
-    }
-    // MOV X9, #0x602000000 (two instructions)
-    else if (inst == 0xD2A04009) {
-      matches++;
-    }
-    else if (inst == 0xF2C000C9) {
-      matches++;
-    }
-  }
-  return matches == 4;
-}
-
-} // namespace
-
-bool GenshinGame::IsLayoutManagerInitFunc(void* addr) {
-  if (layout_manager_init_func_ == nullptr) {
-    if (MatchesLayoutManagerInitFunc(addr)) {
-      layout_manager_init_func_ = addr;
-      LogInfo("genshin: found caller address inside LayoutManager.Init()");
-    }
-  }
-  return addr == layout_manager_init_func_;
-}
-
-bool GenshinGame::IsInputManagerInitFunc(void* addr) {
-  if (input_manager_init_func_ == nullptr) {
-    if (MatchesInputManagerInitFunc(addr)) {
-      input_manager_init_func_ = addr;
-      LogInfo("genshin: found caller address inside InputManager.Init()");
-    }
-  }
-  return addr == input_manager_init_func_;
 }
 
 }  // namespace unideskinput

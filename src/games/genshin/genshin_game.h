@@ -27,13 +27,9 @@ class GenshinGame : public Game {
   void SetupRewiredMouse();
   void CheckIsShowUnityView();
   std::vector<TouchCallerInfo> GetTouchCallers();
-  bool IsLayoutManagerInitFunc(void* addr);
-  bool IsInputManagerInitFunc(void* addr);
 
   static GenshinGame* instance_;
   GenshinIl2CppRuntime* il2cpp_;
-  void* layout_manager_init_func_ = nullptr;
-  void* input_manager_init_func_ = nullptr;
 };
 
 }  // namespace unideskinput
