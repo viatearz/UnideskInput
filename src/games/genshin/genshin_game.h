@@ -21,8 +21,8 @@ class GenshinGame : public Game {
  private:
   static int Miscs_GetApplicationPlatform();
   static int Application_GetPlatform();
-  void SetupLayoutVersion();
-  void SetupInputDeviceType();
+  static bool Application_IsMobilePlatform();
+  void HookApplicationPlatform();
   void SetupRewiredKeyboard();
   void SetupRewiredMouse();
   void CheckIsShowUnityView();

@@ -105,18 +105,35 @@ void GenshinGame::InitializeInput() {
 }
 
 void GenshinGame::InitializePCMode() {
-  SetupLayoutVersion();
-  SetupInputDeviceType();
+  HookApplicationPlatform();
   SetupRewiredKeyboard();
   SetupRewiredMouse();
   CheckIsShowUnityView();
   LogInfo("genshin: pc mode setup complete");
 }
 
-void GenshinGame::SetupLayoutVersion() {
-  void* func = il2cpp_->GetMethodPointer_Miscs_GetApplicationPlatform();
-  if (func != nullptr) {
-    AssembleUtils::Redirect(func, reinterpret_cast<void*>(&Miscs_GetApplicationPlatform));
+void GenshinGame::HookApplicationPlatform() {
+  void* miscs_get_platform = il2cpp_->GetMethodPointer_Miscs_GetApplicationPlatform();
+  if (miscs_get_platform != nullptr) {
+    AssembleUtils::Redirect(miscs_get_platform, reinterpret_cast<void*>(&Miscs_GetApplicationPlatform));
+  }
+
+  // Application.get_platform() is only two instructions (MOV X0, #8; RET), so
+  // the three-instruction trampoline would overwrite the next function. Reuse
+  // Application.get_isMobilePlatform() as the landing area instead.
+  void* get_platform = il2cpp_->GetMethodPointer_UnityEngine_Application_GetPlatform();
+  void* is_mobile_platform = il2cpp_->GetMethodPointer_UnityEngine_Application_GetIsMobilePlatform();
+  if (get_platform != nullptr && is_mobile_platform != nullptr) {
+    // Step 1: Use three instructions to hook Application.get_isMobilePlatform().
+    AssembleUtils::Redirect(is_mobile_platform, reinterpret_cast<void*>(&Application_IsMobilePlatform));
+
+    // Step 2: Place the trampoline right after those three instructions.
+    void* trampoline = reinterpret_cast<void*>(reinterpret_cast<intptr_t>(is_mobile_platform) + sizeof(uint32_t) * 3);
+    AssembleUtils::Redirect(trampoline, reinterpret_cast<void*>(&Application_GetPlatform));
+
+    // Step 3: Patch Application.get_platform() with a single B to the trampoline.
+    uint32_t b_jump = aarch64::BuildB(get_platform, trampoline);
+    MemoryUtils::WriteMemory(get_platform, reinterpret_cast<uint8_t*>(&b_jump), sizeof(b_jump));
   }
 }
 
@@ -129,34 +146,6 @@ int GenshinGame::Miscs_GetApplicationPlatform() {
   }
 }
 
-void GenshinGame::SetupInputDeviceType() {
-  // Application.get_platform() is only two instructions (MOV X0, #8; RET), so
-  // the three-instruction trampoline would overwrite the next function. Reuse
-  // Application.get_isMobilePlatform() as the landing area instead.
-  void* get_platform = il2cpp_->GetMethodPointer_UnityEngine_Application_GetPlatform();
-  if (get_platform == nullptr) {
-    return;
-  }
-
-  void* is_mobile_platform = il2cpp_->GetMethodPointer_UnityEngine_Application_GetIsMobilePlatform();
-  if (is_mobile_platform == nullptr) {
-    return;
-  }
-
-  // Step 1: Use two instructions to make Application.get_isMobilePlatform()
-  // always return false so control switching stays in PC UI mode.
-  uint8_t return_false[] = {0x00, 0x00, 0x80, 0xD2, 0xC0, 0x03, 0x5F, 0xD6};
-  MemoryUtils::WriteMemory(is_mobile_platform, return_false, sizeof(return_false));
-
-  // Step 2: Place the trampoline right after those two instructions.
-  void* trampoline = reinterpret_cast<void*>(reinterpret_cast<intptr_t>(is_mobile_platform) + 8);
-  AssembleUtils::Redirect(trampoline, reinterpret_cast<void*>(&Application_GetPlatform));
-
-  // Step 3: Patch Application.get_platform() with a single B to the trampoline.
-  uint32_t b_jump = aarch64::BuildB(get_platform, trampoline);
-  MemoryUtils::WriteMemory(get_platform, reinterpret_cast<uint8_t*>(&b_jump), sizeof(b_jump));
-}
-
 int GenshinGame::Application_GetPlatform() {
   void* addr = __builtin_return_address(0);
   if ((instance_ != nullptr && instance_->IsInputManagerInitFunc(addr)) ||
@@ -165,6 +154,10 @@ int GenshinGame::Application_GetPlatform() {
   } else {
     return static_cast<int>(RuntimePlatform::IPhonePlayer);
   }
+}
+
+bool GenshinGame::Application_IsMobilePlatform() {
+  return false;
 }
 
 void GenshinGame::SetupRewiredKeyboard() {
