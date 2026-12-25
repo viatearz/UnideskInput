@@ -20,6 +20,6 @@ AlignOperands: DontAlign
 AlignConsecutiveAssignments: false
 AlignConsecutiveDeclarations: false
 AlignConsecutiveMacros: false
-AlignTrailingComments: false
+AlignTrailingComments: true
 PointerAlignment: Left
 DerivePointerAlignment: false
