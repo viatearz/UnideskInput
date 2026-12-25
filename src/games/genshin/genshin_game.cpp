@@ -70,6 +70,88 @@ bool MatchesInputManagerDeviceTypeFunc(void* addr) {
   return matches == 4;
 }
 
+// Controls which text is used for the dropdown option in the settings UI
+bool MatchesSettingManagerDropdownBuilderFunc(void* addr) {
+  const uint32_t* p = reinterpret_cast<const uint32_t*>(addr);
+
+  // Optional leading ADRP+ADD pairs
+  while ((p[0] & 0x9F000000) == 0x90000000 &&   // ADRP
+         (p[1] & 0xFF800000) == 0x91000000) {   // ADD (imm)
+    p += 2;
+  }
+
+  if ((p[0] & 0xFFF8001F) != 0x37000000)        // TBNZ W0, #0, +...
+    return false;
+
+  // MOVZ W8,#imm; LDR X0,[X24,X8]
+  if ((p[1] & 0xFFE0001F) == 0x52800008 &&      // MOVZ W8, #imm (ignore immediate)
+      p[2] == 0xF8686B00) {                     // LDR X0, [X24, X8]
+    return p[3] == 0x39433C08 &&                // LDRB W8, [X0, #0xCF]
+           (p[4] & 0xFF00001F) == 0x34000008;   // CBZ W8, +...
+  }
+
+  // LDR X0,[X24,#imm]
+  if ((p[1] & 0xFFC003FF) == 0xF9400300) {      // LDR X0, [X24, #imm]
+    return p[2] == 0x39433C08 &&                // LDRB W8, [X0, #0xCF]
+           (p[3] & 0xFF00001F) == 0x34000008;   // CBZ W8, +...
+  }
+
+  return false;
+}
+
+// Controls the selection callback of the dropdown option in the settings UI
+bool MatchesSettingManagerDropdownCallbackFunc(void* addr) {
+  const uint32_t* p = reinterpret_cast<const uint32_t*>(addr);
+
+  if ((p[0] & 0xFFF8001F) != 0x37000000)        // TBNZ W0, #0, +...
+    return false;
+
+  // MOVZ W8,#imm; LDR X0,[X22,X8]
+  if ((p[1] & 0xFFE0001F) == 0x52800008 &&      // MOVZ W8, #imm (ignore immediate)
+      p[2] == 0xF8686AC0) {                     // LDR X0, [X22, X8]
+    return p[3] == 0x39433C08 &&                // LDRB W8, [X0, #0xCF]
+           (p[4] & 0xFF00001F) == 0x34000008;   // CBZ W8, +...
+  }
+
+  // LDR X0,[X22/X23,#imm]
+  uint32_t ldr = p[1];
+  if ((ldr & 0xFFC003FF) == 0xF94002C0 ||       // LDR X0, [X22, #imm]
+      (ldr & 0xFFC003FF) == 0xF94002E0) {       // LDR X0, [X23, #imm]
+    return p[2] == 0x39433C08 &&                // LDRB W8, [X0, #0xCF]
+           (p[3] & 0xFF00001F) == 0x34000008;   // CBZ W8, +...
+  }
+
+  return false;
+}
+
+// Controls whether hot-switching is supported:
+//   CBZ W0,+0x10; BL get_platform; CMP W0,#0xB; B.NE +0x60
+bool MatchesInputManagerHotSwitchGateFunc1(void* addr) {
+  const uint32_t* p = reinterpret_cast<const uint32_t*>(addr);
+  return p[0] == 0x34000080 &&                  // CBZ W0, +0x10
+         p[1] == 0x94E62868 &&                  // BL get_platform
+         p[2] == 0x71002C1F &&                  // CMP W0, #0xB
+         p[3] == 0x54000301;                    // B.NE +0x60
+}
+
+// Controls whether hot-switching automatically switches the input mode when a
+// new input device is detected
+bool MatchesInputManagerHotSwitchPollFunc(void* addr) {
+  const uint32_t* p = reinterpret_cast<const uint32_t*>(addr);
+
+  bool test_ok = ((p[0] & 0xFFF8001F) == 0x37000000) ||  // TBNZ W0, #0, +...
+                 ((p[0] & 0xFF00001F) == 0x34000000);    // CBZ W0, +...
+
+  return test_ok &&
+         p[1] == 0x1E282120 &&                // FCMP S9, S8
+         p[2] == 0x1A9F57E2 &&                // CSET W2, MI
+         p[3] == 0xAA1303E0 &&                // MOV X0, X19
+         p[4] == 0xAA1603E1 &&                // MOV X1, X22
+         (p[5] & 0xFC000000) == 0x94000000 && // BL ...
+         (p[6] & 0xFF00001F) == 0x34000000 && // CBZ W0, +...
+         (p[7] & 0xFC000000) == 0x14000000;   // B +...
+}
+
 // Controls whether the gamepad UI layout uses the PC or mobile style:
 //   MOV W8, W0; MOV W9, #1; LSL X8, X9, X8; MOV X9, #0x900; MOVK X9, #0x8, LSL #32
 bool MatchesLayoutManagerMobileJoypadFunc(void* addr) {
@@ -80,7 +162,7 @@ bool MatchesLayoutManagerMobileJoypadFunc(void* addr) {
 
 // Controls whether hot-switching is supported:
 //   CMP W0, #2; B.NE +0x14; MOV W0, #1; LDP X29, X30, [SP, #0x10]; LDP X20, X19, [SP], #0x20; RET; BL ...; CMP W0, #0xB
-bool MatchesInputManagerHotSwitchGateFunc(void* addr) {
+bool MatchesInputManagerHotSwitchGateFunc2(void* addr) {
   const uint32_t* p = reinterpret_cast<const uint32_t*>(addr);
   return p[0] == 0x7100081F && p[1] == 0x540000A1 && p[2] == 0x52800020 &&
          p[3] == 0xA9417BFD && p[5] == 0xD65F03C0 && p[7] == 0x71002C1F;
@@ -95,7 +177,7 @@ bool MatchesMultiPlatformUICheckFunc(void* addr) {
          p[7] == 0xB4000248;
 }
 
-bool IsMiscsPCPlatformCaller(void* addr) {
+bool ForcePCMode_MiscsGetApplicationPlatform(void* addr) {
   static void* layout_version_caller = nullptr;
   if (layout_version_caller == nullptr && MatchesLayoutManagerLayoutVersionFunc(addr)) {
     layout_version_caller = addr;
@@ -104,7 +186,7 @@ bool IsMiscsPCPlatformCaller(void* addr) {
   return addr == layout_version_caller;
 }
 
-bool IsRuntimePCPlatformCaller(void* addr) {
+bool ForcePCMode_ApplicationGetPlatform(void* addr) {
   static void* input_device_type_caller = nullptr;
   static void* layout_mobile_joypad_caller = nullptr;
   static void* input_hotswitch_gate_caller = nullptr;
@@ -128,14 +210,59 @@ bool IsRuntimePCPlatformCaller(void* addr) {
     LogInfo("genshin: matched LayoutManager mobile joypad check");
     return true;
   }
-  if (input_hotswitch_gate_caller == nullptr && MatchesInputManagerHotSwitchGateFunc(addr)) {
+  if (input_hotswitch_gate_caller == nullptr && MatchesInputManagerHotSwitchGateFunc2(addr)) {
     input_hotswitch_gate_caller = addr;
-    LogInfo("genshin: matched InputManager hot-switch gate");
+    LogInfo("genshin: matched InputManager hot-switch gate (Part-2)");
     return true;
   }
   if (multi_platform_ui_caller == nullptr && MatchesMultiPlatformUICheckFunc(addr)) {
     multi_platform_ui_caller = addr;
     LogInfo("genshin: matched MonoMultiPlatformUI PC check");
+    return true;
+  }
+
+  return false;
+}
+
+bool ForcePCMode_ApplicationIsMobilePlatform(void* addr) {
+  static void* setting_dropdown_builder_caller = nullptr;
+  static void* setting_dropdown_callback_caller = nullptr;
+  static void* input_hotswitch_gate_caller = nullptr;
+  static void* input_hotswitch_poll_caller_1 = nullptr;
+  static void* input_hotswitch_poll_caller_2 = nullptr;
+
+  if (addr != nullptr &&
+      (addr == setting_dropdown_builder_caller ||
+       addr == setting_dropdown_callback_caller ||
+       addr == input_hotswitch_gate_caller ||
+       addr == input_hotswitch_poll_caller_1 ||
+       addr == input_hotswitch_poll_caller_2)) {
+    return true;
+  }
+
+  if (setting_dropdown_builder_caller == nullptr && MatchesSettingManagerDropdownBuilderFunc(addr)) {
+    setting_dropdown_builder_caller = addr;
+    LogInfo("genshin: matched SettingManager dropdown builder");
+    return true;
+  }
+  if (setting_dropdown_callback_caller == nullptr && MatchesSettingManagerDropdownCallbackFunc(addr)) {
+    setting_dropdown_callback_caller = addr;
+    LogInfo("genshin: matched SettingManager dropdown callback");
+    return true;
+  }
+  if (input_hotswitch_gate_caller == nullptr && MatchesInputManagerHotSwitchGateFunc1(addr)) {
+    input_hotswitch_gate_caller = addr;
+    LogInfo("genshin: matched InputManager hot-switch gate (Part-1)");
+    return true;
+  }
+  if (input_hotswitch_poll_caller_1 == nullptr && MatchesInputManagerHotSwitchPollFunc(addr)) {
+    input_hotswitch_poll_caller_1 = addr;
+    LogInfo("genshin: matched InputManager hot-switch poller (Part-1)");
+    return true;
+  }
+  if (input_hotswitch_poll_caller_2 == nullptr && MatchesInputManagerHotSwitchPollFunc(addr)) {
+    input_hotswitch_poll_caller_2 = addr;
+    LogInfo("genshin: matched InputManager hot-switch poller (Part-2)");
     return true;
   }
 
@@ -206,7 +333,7 @@ void GenshinGame::HookApplicationPlatform() {
 
 int GenshinGame::Miscs_GetApplicationPlatform() {
   void* addr = __builtin_return_address(0);
-  if (IsMiscsPCPlatformCaller(addr)) {
+  if (ForcePCMode_MiscsGetApplicationPlatform(addr)) {
     return static_cast<int>(RuntimePlatform::WindowsPlayer);
   } else {
     return static_cast<int>(RuntimePlatform::IPhonePlayer);
@@ -215,7 +342,7 @@ int GenshinGame::Miscs_GetApplicationPlatform() {
 
 int GenshinGame::Application_GetPlatform() {
   void* addr = __builtin_return_address(0);
-  if (IsRuntimePCPlatformCaller(addr)) {
+  if (ForcePCMode_ApplicationGetPlatform(addr)) {
     return static_cast<int>(RuntimePlatform::WindowsPlayer);
   } else {
     return static_cast<int>(RuntimePlatform::IPhonePlayer);
@@ -223,7 +350,12 @@ int GenshinGame::Application_GetPlatform() {
 }
 
 bool GenshinGame::Application_IsMobilePlatform() {
-  return false;
+  void* addr = __builtin_return_address(0);
+  if (ForcePCMode_ApplicationIsMobilePlatform(addr)) {
+    return false;
+  } else {
+    return true;
+  }
 }
 
 void GenshinGame::SetupRewiredKeyboard() {
