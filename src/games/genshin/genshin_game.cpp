@@ -17,6 +17,66 @@ using il2cpp::core::UnityEngine::RuntimePlatform;
 
 namespace unideskinput {
 
+namespace {
+
+// LayoutManager runtime mobile platform bitmask check (bits 8, 11, 35):
+//   MOV W8, W0; MOV W9, #1; LSL X8, X9, X8; MOV X9, #0x900; MOVK X9, #0x8, LSL #32
+bool MatchesLayoutManagerMobileMaskFunc(void* addr) {
+  const uint32_t* p = reinterpret_cast<const uint32_t*>(addr);
+  return p[0] == 0x2A0003E8 && p[1] == 0x52800029 && p[2] == 0x9AC82128 &&
+         p[3] == 0xD2812009 && p[4] == 0xF2C00109;
+}
+
+// InputManager init PC/Android hot-switch feature gate:
+//   CMP W0, #2; B.NE +0x14; MOV W0, #1; LDP X29, X30, [SP, #0x10]; LDP X20, X19, [SP], #0x20; RET; BL ...; CMP W0, #0xB
+bool MatchesInputManagerAutoSwitchGateFunc(void* addr) {
+  const uint32_t* p = reinterpret_cast<const uint32_t*>(addr);
+  return p[0] == 0x7100081F && p[1] == 0x540000A1 && p[2] == 0x52800020 &&
+         p[3] == 0xA9417BFD && p[5] == 0xD65F03C0 && p[7] == 0x71002C1F;
+}
+
+// Paimon menu / settings layout PC check:
+//   CMP W0, #7; B.EQ +0xC; CMP W0, #2; B.NE +0x2C; LDR X8, [X19]; ...; LDR X8, [X8, X9]; CBZ X8, ...
+bool MatchesPaimonMenuPCCheckFunc(void* addr) {
+  const uint32_t* p = reinterpret_cast<const uint32_t*>(addr);
+  return p[0] == 0x71001C1F && p[1] == 0x54000060 && p[2] == 0x7100081F &&
+         p[3] == 0x54000161 && p[4] == 0xF9400268 && p[6] == 0xF8696908 &&
+         p[7] == 0xB4000248;
+}
+
+bool IsRuntimePCPlatformCaller(void* addr) {
+  static void* layout_mobile_mask_caller = nullptr;
+  static void* input_autoswitch_gate_caller = nullptr;
+  static void* paimon_menu_pc_caller = nullptr;
+
+  if (addr != nullptr &&
+      (addr == layout_mobile_mask_caller ||
+       addr == input_autoswitch_gate_caller ||
+       addr == paimon_menu_pc_caller)) {
+    return true;
+  }
+
+  if (layout_mobile_mask_caller == nullptr && MatchesLayoutManagerMobileMaskFunc(addr)) {
+    layout_mobile_mask_caller = addr;
+    LogInfo("genshin: matched LayoutManager runtime mobile check");
+    return true;
+  }
+  if (input_autoswitch_gate_caller == nullptr && MatchesInputManagerAutoSwitchGateFunc(addr)) {
+    input_autoswitch_gate_caller = addr;
+    LogInfo("genshin: matched InputManager auto-switch gate");
+    return true;
+  }
+  if (paimon_menu_pc_caller == nullptr && MatchesPaimonMenuPCCheckFunc(addr)) {
+    paimon_menu_pc_caller = addr;
+    LogInfo("genshin: matched Paimon menu PC check");
+    return true;
+  }
+
+  return false;
+}
+
+}  // namespace
+
 GenshinGame* GenshinGame::instance_ = nullptr;
 
 GenshinGame::GenshinGame() {
@@ -84,9 +144,9 @@ void GenshinGame::SetupInputDeviceType() {
   }
 
   // Step 1: Use two instructions to make Application.get_isMobilePlatform()
-  // always return true.
-  uint8_t return_true[] = {0x20, 0x00, 0x80, 0xD2, 0xC0, 0x03, 0x5F, 0xD6};
-  MemoryUtils::WriteMemory(is_mobile_platform, return_true, sizeof(return_true));
+  // always return false so control switching stays in PC UI mode.
+  uint8_t return_false[] = {0x00, 0x00, 0x80, 0xD2, 0xC0, 0x03, 0x5F, 0xD6};
+  MemoryUtils::WriteMemory(is_mobile_platform, return_false, sizeof(return_false));
 
   // Step 2: Place the trampoline right after those two instructions.
   void* trampoline = reinterpret_cast<void*>(reinterpret_cast<intptr_t>(is_mobile_platform) + 8);
@@ -99,7 +159,8 @@ void GenshinGame::SetupInputDeviceType() {
 
 int GenshinGame::Application_GetPlatform() {
   void* addr = __builtin_return_address(0);
-  if (instance_ != nullptr && instance_->IsInputManagerInitFunc(addr)) {
+  if ((instance_ != nullptr && instance_->IsInputManagerInitFunc(addr)) ||
+      IsRuntimePCPlatformCaller(addr)) {
     return static_cast<int>(RuntimePlatform::WindowsPlayer);
   } else {
     return static_cast<int>(RuntimePlatform::IPhonePlayer);
