@@ -16,6 +16,8 @@ class EndfieldGame : public Game {
   void InitializePCMode() override;
 
  private:
+  void SetupGamepadInput();
+
   EndfieldIl2CppRuntime* il2cpp_;
 };
 
